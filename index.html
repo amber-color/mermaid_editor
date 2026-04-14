@@ -1,0 +1,646 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mermaid Editor</title>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    :root {
+      --bg:           #ffffff;
+      --bg2:          #f4f4f5;
+      --border:       #e0e0e0;
+      --text:         #1a1a1a;
+      --text-muted:   #888;
+      --toolbar-bg:   #fafafa;
+      --btn-bg:       #ffffff;
+      --btn-hover:    #f0f0f0;
+      --btn-border:   #d0d0d0;
+      --btn-primary:  #2563eb;
+      --btn-primary-hover: #1d4ed8;
+      --preview-bg:   #ffffff;
+      --divider:      #e0e0e0;
+      --panel-label:  #aaaaaa;
+    }
+
+    body.dark {
+      --bg:           #1e1e1e;
+      --bg2:          #252526;
+      --border:       #3e3e3e;
+      --text:         #d4d4d4;
+      --text-muted:   #777;
+      --toolbar-bg:   #2d2d2d;
+      --btn-bg:       #3c3c3c;
+      --btn-hover:    #4c4c4c;
+      --btn-border:   #555555;
+      --btn-primary:  #3b82f6;
+      --btn-primary-hover: #2563eb;
+      --preview-bg:   #1e1e1e;
+      --divider:      #3e3e3e;
+      --panel-label:  #555;
+    }
+
+    html, body { height: 100%; overflow: hidden; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+      display: flex;
+      flex-direction: column;
+      background: var(--bg2);
+      color: var(--text);
+      transition: background 0.2s, color 0.2s;
+    }
+
+    /* ── Toolbar ───────────────────────────────────────── */
+    #toolbar {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      height: 44px;
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--border);
+      gap: 6px;
+      flex-shrink: 0;
+      z-index: 20;
+    }
+
+    #toolbar .logo {
+      font-size: 15px;
+      font-weight: 700;
+      color: var(--text);
+      letter-spacing: -0.3px;
+      margin-right: 4px;
+    }
+
+    #toolbar .logo span {
+      color: var(--btn-primary);
+    }
+
+    #toolbar .spacer { flex: 1; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 11px;
+      border: 1px solid var(--btn-border);
+      border-radius: 6px;
+      cursor: pointer;
+      background: var(--btn-bg);
+      color: var(--text);
+      font-size: 12.5px;
+      font-family: inherit;
+      line-height: 1.5;
+      transition: background 0.12s, border-color 0.12s;
+      white-space: nowrap;
+    }
+    .btn:hover { background: var(--btn-hover); }
+    .btn:active { opacity: 0.85; }
+
+    .btn.primary {
+      background: var(--btn-primary);
+      border-color: var(--btn-primary);
+      color: #fff;
+    }
+    .btn.primary:hover { background: var(--btn-primary-hover); border-color: var(--btn-primary-hover); }
+
+    /* ── Main layout ───────────────────────────────────── */
+    #main {
+      display: flex;
+      flex: 1;
+      min-height: 0;
+      overflow: hidden;
+    }
+
+    /* ── Editor panel ──────────────────────────────────── */
+    #editor-panel {
+      display: flex;
+      flex-direction: column;
+      width: 50%;
+      min-width: 120px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    .panel-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      color: var(--panel-label);
+      padding: 3px 10px 2px;
+      background: var(--toolbar-bg);
+      border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+
+    #code-editor { display: none; }
+
+    /* CodeMirror overrides */
+    .CodeMirror {
+      flex: 1 1 0;
+      min-height: 0;
+      height: 100%;
+      font-size: 13px;
+      font-family: 'SF Mono', 'Fira Code', 'Cascadia Code', Consolas, 'Courier New', monospace;
+      line-height: 1.65;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .CodeMirror-scroll { overflow-y: auto !important; overflow-x: auto !important; }
+    .CodeMirror-lines { padding: 8px 0; }
+    .CodeMirror-gutters { background: var(--bg); border-right: 1px solid var(--border); }
+    .CodeMirror-linenumber { color: var(--panel-label); }
+
+    /* CM default theme fix for dark bg */
+    body.dark .CodeMirror.cm-s-default { background: #1e1e1e; color: #d4d4d4; }
+    body.dark .CodeMirror.cm-s-default .CodeMirror-gutters { background: #1e1e1e; border-color: #3e3e3e; }
+    body.dark .CodeMirror.cm-s-default .CodeMirror-cursor { border-left-color: #d4d4d4; }
+
+    /* ── Divider ───────────────────────────────────────── */
+    #divider {
+      width: 5px;
+      background: var(--divider);
+      cursor: col-resize;
+      flex-shrink: 0;
+      position: relative;
+      transition: background 0.15s;
+    }
+    #divider:hover, #divider.dragging {
+      background: var(--btn-primary);
+    }
+
+    /* ── Preview panel ─────────────────────────────────── */
+    #preview-panel {
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-width: 120px;
+      overflow: hidden;
+      position: relative;
+    }
+
+    #preview-wrapper {
+      flex: 1;
+      overflow: hidden;
+      cursor: grab;
+      user-select: none;
+      background: var(--preview-bg);
+      position: relative;
+    }
+    #preview-wrapper.grabbing { cursor: grabbing; }
+
+    #preview-content {
+      position: absolute;
+      top: 0;
+      left: 0;
+      transform-origin: 0 0;
+    }
+
+    #preview-content svg {
+      display: block;
+      max-width: none !important;
+      overflow: visible;
+    }
+
+    .error-display {
+      padding: 16px;
+      color: #e53e3e;
+      font-size: 12px;
+      font-family: 'SF Mono', Consolas, monospace;
+      white-space: pre-wrap;
+      word-break: break-all;
+      line-height: 1.5;
+    }
+    body.dark .error-display { color: #fc8181; }
+
+    /* HUD overlays on preview */
+    #zoom-hud {
+      position: absolute;
+      bottom: 10px;
+      right: 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+      background: var(--toolbar-bg);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      padding: 3px 8px;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.3s;
+      z-index: 5;
+    }
+    #zoom-hud.visible { opacity: 1; }
+
+    #render-indicator {
+      position: absolute;
+      top: 8px;
+      right: 10px;
+      font-size: 11px;
+      color: var(--text-muted);
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 5;
+    }
+    #render-indicator.visible { opacity: 1; }
+  </style>
+</head>
+<body>
+  <div id="toolbar">
+    <span class="logo">Mermaid<span>.</span>Editor</span>
+    <div class="spacer"></div>
+    <button class="btn" id="fit-btn" title="Fit diagram to view (F)">Fit</button>
+    <button class="btn primary" id="save-btn" title="Save editor with current code as HTML">Save HTML</button>
+    <button class="btn" id="theme-btn">Dark Mode</button>
+  </div>
+
+  <div id="main">
+    <div id="editor-panel">
+      <div class="panel-label">Editor</div>
+      <textarea id="code-editor"></textarea>
+    </div>
+    <div id="divider"></div>
+    <div id="preview-panel">
+      <div class="panel-label">Preview</div>
+      <div id="preview-wrapper">
+        <div id="preview-content"></div>
+        <div id="zoom-hud">100%</div>
+        <div id="render-indicator">Rendering…</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script>
+  // ================================================================
+  // Capture clean page source for Save (before any DOM mutation)
+  // ================================================================
+  const _PAGE_SOURCE_SNAPSHOT = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+
+  // ================================================================
+  // DEFAULT CODE  ← this line is replaced on Save
+  // ================================================================
+  const DEFAULT_CODE = `flowchart TD
+    A([Start]) --> B{Decision}
+    B -- Yes --> C[Process A]
+    B -- No  --> D[Process B]
+    C --> E[(Database)]
+    D --> E
+    E --> F([End])`;
+
+  // ================================================================
+  // Mermaid syntax mode for CodeMirror 5
+  // ================================================================
+  CodeMirror.defineSimpleMode('mermaid', {
+    start: [
+      { regex: /%%.*$/,                                                                                                                                                  token: 'comment' },
+      { regex: /\b(flowchart|graph|sequenceDiagram|classDiagram|stateDiagram|stateDiagram-v2|erDiagram|gantt|pie|gitGraph|journey|mindmap|timeline|quadrantChart|requirementDiagram|C4Context|block-beta|architecture|xychart-beta|sankey-beta|packet-beta|kanban)\b/, token: 'keyword' },
+      { regex: /\b(LR|RL|TB|BT|TD)\b/,                                                                                                                                  token: 'atom' },
+      { regex: /\b(subgraph|end|title|section|participant|actor|note|loop|alt|else|opt|par|and|activate|deactivate|rect|break|critical|option|autonumber|link|click|style|classDef|class|direction|state|over)\b/, token: 'def' },
+      { regex: /-->|==>|-.->|-->>|->>|<<->>|<<--|--o|--x|<-->|~~~|->|-\.-|===?|---?/,                                                                                  token: 'operator' },
+      { regex: /"(?:[^\\]|\\.)*?"/,                                                                                                                                      token: 'string' },
+      { regex: /\[[^\]]*\]/,                                                                                                                                             token: 'string' },
+      { regex: /\([^)]*\)/,                                                                                                                                              token: 'string' },
+      { regex: /\{[^}]*\}/,                                                                                                                                              token: 'string' },
+      { regex: /\d+(?:\.\d+)?(?:\s*%)?/,                                                                                                                                token: 'number' },
+      { regex: /#[0-9a-fA-F]{3,6}\b/,                                                                                                                                   token: 'number' },
+    ],
+    meta: { lineComment: '%%' }
+  });
+
+  // ================================================================
+  // CodeMirror init
+  // ================================================================
+  const editorPanel = document.getElementById('editor-panel');
+
+  const editor = CodeMirror.fromTextArea(document.getElementById('code-editor'), {
+    mode: 'mermaid',
+    theme: 'default',
+    lineNumbers: true,
+    lineWrapping: true,
+    tabSize: 2,
+    indentWithTabs: false,
+    autofocus: true,
+    extraKeys: { 'Ctrl-S': savePage, 'Cmd-S': savePage }
+  });
+
+  editor.setValue(DEFAULT_CODE);
+  editor.setSize('100%', '100%');
+
+  // ================================================================
+  // Mermaid init
+  // ================================================================
+  let mermaidTheme = 'default';
+
+  function initMermaid() {
+    mermaid.initialize({
+      startOnLoad: false,
+      theme: mermaidTheme,
+      securityLevel: 'loose',
+      fontFamily: 'inherit',
+    });
+  }
+  initMermaid();
+
+  // ================================================================
+  // Preview pan/zoom state
+  // ================================================================
+  let scale      = 1;
+  let tx         = 0;
+  let ty         = 0;
+  let didFit     = false;
+
+  const previewWrapper  = document.getElementById('preview-wrapper');
+  const previewContent  = document.getElementById('preview-content');
+  const zoomHud         = document.getElementById('zoom-hud');
+  let   zoomHudTimer    = null;
+
+  function applyTransform() {
+    previewContent.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+  }
+
+  function showZoomHud() {
+    zoomHud.textContent = Math.round(scale * 100) + '%';
+    zoomHud.classList.add('visible');
+    clearTimeout(zoomHudTimer);
+    zoomHudTimer = setTimeout(() => zoomHud.classList.remove('visible'), 1200);
+  }
+
+  // Fit diagram to the preview area
+  function fitToView() {
+    const svg = previewContent.querySelector('svg');
+    if (!svg) return;
+
+    const wRect = previewWrapper.getBoundingClientRect();
+    if (wRect.width === 0 || wRect.height === 0) return;
+
+    // Try viewBox first, then explicit attributes, then bounding rect
+    let w = 0, h = 0;
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    if (vb && vb.width && vb.height) {
+      w = vb.width; h = vb.height;
+    } else {
+      w = parseFloat(svg.getAttribute('width'))  || 0;
+      h = parseFloat(svg.getAttribute('height')) || 0;
+    }
+    if (!w || !h) {
+      const bb = svg.getBoundingClientRect();
+      w = bb.width; h = bb.height;
+    }
+    if (!w || !h) return;
+
+    const pad = 48;
+    scale = Math.min(
+      (wRect.width  - pad) / w,
+      (wRect.height - pad) / h
+    );
+    scale = Math.max(0.05, Math.min(scale, 2));
+
+    tx = (wRect.width  - w * scale) / 2;
+    ty = (wRect.height - h * scale) / 2;
+
+    applyTransform();
+    showZoomHud();
+    didFit = true;
+  }
+
+  // ── Wheel to zoom (centered on cursor) ────────────────────────
+  previewWrapper.addEventListener('wheel', (e) => {
+    e.preventDefault();
+
+    const rect   = previewWrapper.getBoundingClientRect();
+    const mouseX = e.clientX - rect.left;
+    const mouseY = e.clientY - rect.top;
+
+    const factor   = (e.deltaY < 0) ? 1.12 : (1 / 1.12);
+    const newScale = Math.max(0.05, Math.min(30, scale * factor));
+    const ratio    = newScale / scale;
+
+    tx    = mouseX - (mouseX - tx) * ratio;
+    ty    = mouseY - (mouseY - ty) * ratio;
+    scale = newScale;
+
+    applyTransform();
+    showZoomHud();
+  }, { passive: false });
+
+  // ── Drag to pan ────────────────────────────────────────────────
+  let isPanning = false, panX0 = 0, panY0 = 0, tx0 = 0, ty0 = 0;
+
+  previewWrapper.addEventListener('mousedown', (e) => {
+    if (e.button !== 0) return;
+    isPanning = true;
+    panX0 = e.clientX; panY0 = e.clientY;
+    tx0   = tx;        ty0   = ty;
+    previewWrapper.classList.add('grabbing');
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!isPanning) return;
+    tx = tx0 + (e.clientX - panX0);
+    ty = ty0 + (e.clientY - panY0);
+    applyTransform();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!isPanning) return;
+    isPanning = false;
+    previewWrapper.classList.remove('grabbing');
+  });
+
+  // ================================================================
+  // Render preview
+  // ================================================================
+  let renderTimeout  = null;
+  let renderSerial   = 0;
+
+  async function renderPreview() {
+    const code = editor.getValue().trim();
+    if (!code) { previewContent.innerHTML = ''; return; }
+
+    const indicator = document.getElementById('render-indicator');
+    indicator.classList.add('visible');
+
+    const mySerial = ++renderSerial;
+
+    try {
+      const svgId = 'mmaid-' + mySerial + '-' + Date.now();
+      const { svg } = await mermaid.render(svgId, code);
+
+      if (mySerial !== renderSerial) return;   // superseded
+
+      previewContent.innerHTML = svg;
+
+      // Ensure SVG has a viewBox for reliable sizing
+      const svgEl = previewContent.querySelector('svg');
+      if (svgEl) {
+        if (!svgEl.getAttribute('viewBox')) {
+          const w = parseFloat(svgEl.getAttribute('width'))  || 0;
+          const h = parseFloat(svgEl.getAttribute('height')) || 0;
+          if (w && h) svgEl.setAttribute('viewBox', `0 0 ${w} ${h}`);
+        }
+      }
+
+      // Auto-fit on first render or after explicit Fit
+      if (!didFit) {
+        fitToView();
+      } else {
+        // Keep transform as-is; just re-fit if user hasn't interacted
+        fitToView();
+      }
+    } catch (err) {
+      if (mySerial !== renderSerial) return;
+      previewContent.innerHTML =
+        `<div class="error-display">${escHtml(err.message || String(err))}</div>`;
+    } finally {
+      if (mySerial === renderSerial) indicator.classList.remove('visible');
+    }
+  }
+
+  function escHtml(s) {
+    return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  }
+
+  function scheduleRender() {
+    didFit = false;
+    clearTimeout(renderTimeout);
+    renderTimeout = setTimeout(renderPreview, 350);
+  }
+
+  editor.on('change', scheduleRender);
+
+  // ================================================================
+  // Theme toggle
+  // ================================================================
+  let isDark = false;
+
+  document.getElementById('theme-btn').addEventListener('click', () => {
+    isDark = !isDark;
+    document.body.classList.toggle('dark', isDark);
+    document.getElementById('theme-btn').textContent = isDark ? 'Light Mode' : 'Dark Mode';
+
+    editor.setOption('theme', isDark ? 'monokai' : 'default');
+
+    mermaidTheme = isDark ? 'dark' : 'default';
+    initMermaid();
+    renderPreview();
+  });
+
+  // ================================================================
+  // Fit button
+  // ================================================================
+  document.getElementById('fit-btn').addEventListener('click', () => {
+    didFit = false;
+    fitToView();
+  });
+
+  // Keyboard shortcut: F
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'f' || e.key === 'F') {
+      if (document.activeElement && document.activeElement.closest('.CodeMirror')) return;
+      fitToView();
+    }
+  });
+
+  // ================================================================
+  // Save HTML
+  // ================================================================
+  async function savePage() {
+    const code = editor.getValue();
+
+    // Escape for template-literal embedding
+    const escapedCode = code
+      .replace(/\\/g, '\\\\')
+      .replace(/`/g,  '\\`')
+      .replace(/\$/g, '\\$');
+
+    let html = '';
+
+    // 1. Try to fetch the original file (works when served via HTTP)
+    try {
+      const resp = await fetch(window.location.href, { cache: 'no-cache' });
+      if (resp.ok) html = await resp.text();
+    } catch (_) { /* ignore */ }
+
+    // 2. Fall back to the snapshot captured at page-load
+    if (!html) html = _PAGE_SOURCE_SNAPSHOT;
+
+    // Replace DEFAULT_CODE content
+    html = html.replace(
+      /const DEFAULT_CODE\s*=\s*`[\s\S]*?`;/,
+      () => `const DEFAULT_CODE = \`${escapedCode}\`;`
+    );
+
+    const blob = new Blob([html], { type: 'text/html;charset=utf-8' });
+    const url  = URL.createObjectURL(blob);
+    const a    = document.createElement('a');
+    a.href     = url;
+    a.download = 'mermaid-editor.html';
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+  }
+
+  document.getElementById('save-btn').addEventListener('click', savePage);
+
+  // ================================================================
+  // Resizable divider
+  // ================================================================
+  const divider      = document.getElementById('divider');
+  const previewPanel = document.getElementById('preview-panel');
+  let   divDragging  = false;
+  let   divX0 = 0, edW0 = 0;
+
+  divider.addEventListener('mousedown', (e) => {
+    divDragging = true;
+    divX0  = e.clientX;
+    edW0   = editorPanel.getBoundingClientRect().width;
+    divider.classList.add('dragging');
+    document.body.style.cursor    = 'col-resize';
+    document.body.style.userSelect = 'none';
+  });
+
+  window.addEventListener('mousemove', (e) => {
+    if (!divDragging) return;
+    const mainW  = document.getElementById('main').getBoundingClientRect().width;
+    const newW   = edW0 + (e.clientX - divX0);
+    const pct    = Math.max(15, Math.min(85, (newW / mainW) * 100));
+    editorPanel.style.width  = pct + '%';
+    previewPanel.style.width = (100 - pct) + '%';
+    editor.refresh();
+  });
+
+  window.addEventListener('mouseup', () => {
+    if (!divDragging) return;
+    divDragging = false;
+    divider.classList.remove('dragging');
+    document.body.style.cursor    = '';
+    document.body.style.userSelect = '';
+    fitToView();
+  });
+
+  // ================================================================
+  // Resize observer — re-fit when preview area changes size
+  // ================================================================
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => {
+      editor.refresh();
+      fitToView();
+    }).observe(previewWrapper);
+  } else {
+    window.addEventListener('resize', () => { editor.refresh(); fitToView(); });
+  }
+
+  // ================================================================
+  // Initial render
+  // ================================================================
+  renderPreview();
+  </script>
+</body>
+</html>
