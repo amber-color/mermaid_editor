@@ -4,8 +4,17 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Mermaid Editor</title>
+  <!-- Early connection setup to CDN domains -->
+  <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+  <link rel="dns-prefetch" href="https://cdnjs.cloudflare.com">
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+  <!-- Preload scripts so download starts while <head> is still being parsed -->
+  <link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js">
+  <link rel="preload" as="script" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js">
+  <link rel="preload" as="script" href="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js">
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.css">
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css">
+  <!-- monokai loaded on demand (dark mode only) -->
   <style>
     *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -275,7 +284,7 @@
 
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/codemirror.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/addon/mode/simple.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/mermaid@10.9.1/dist/mermaid.min.js"></script>
   <script>
   // ================================================================
   // Capture clean page source for Save (before any DOM mutation)
@@ -519,11 +528,21 @@
   // ================================================================
   let isDark = false;
 
+  function loadMonokaiCSS() {
+    if (document.querySelector('link[data-monokai]')) return;
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.dataset.monokai = '1';
+    link.href = 'https://cdnjs.cloudflare.com/ajax/libs/codemirror/5.65.16/theme/monokai.min.css';
+    document.head.appendChild(link);
+  }
+
   document.getElementById('theme-btn').addEventListener('click', () => {
     isDark = !isDark;
     document.body.classList.toggle('dark', isDark);
     document.getElementById('theme-btn').textContent = isDark ? 'Light Mode' : 'Dark Mode';
 
+    if (isDark) loadMonokaiCSS();
     editor.setOption('theme', isDark ? 'monokai' : 'default');
 
     mermaidTheme = isDark ? 'dark' : 'default';
